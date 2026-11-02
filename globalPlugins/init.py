@@ -1,6 +1,6 @@
 # YouTube Access Pro for NVDA
 # Author  Peem Narkkhwan <sharetoyouaccess@gmail.com>
-# Version  2026.09.16
+# Version  2026.11.02
 # Description  Global plugin for searching, downloading and playing YouTube videos and audio using yt-dlp
 
 import globalPluginHandler
@@ -74,6 +74,10 @@ def _is_secure_mode():
 # further down in this file.
 
 TH_STRINGS = {
+    'Continue download?': 'ดาวน์โหลดต่อหรือไม่',
+    'Downloaded {} {} of "{}" so far. Continue downloading the rest of this playlist?':
+        'ดาวน์โหลดไปแล้ว {} {} ของ "{}" ต้องการดาวน์โหลดส่วนที่เหลือของเพลย์ลิสต์นี้ต่อหรือไม่',
+    'Waiting  karaoke queue full  please wait': 'กำลังรอ  คิวคาราโอเกะเต็ม  กรุณารอสักครู่',
     '  {} of {}': '  {} จาก {}',
     '  {} subscribers': '  ผู้ติดตาม {} คน',
     ' ({})': ' ({})',
@@ -948,6 +952,15 @@ def check_ytdlp_update_took_effect():
 state.active_downloads = {}
 state.download_lock = threading.Lock()
 
+# Caps how many Karaoke AI vocal-separation jobs may run at the same time,
+# regardless of whether they came from a single download, a whole-playlist
+# job, or the "download latest from this channel" bulk action - acquired
+# once per item inside KaraokePostProcessor.run() below. Karaoke separation
+# is far more resource-intensive than a plain MP3/MP4 download, so unlike
+# those (which are batched in rounds of 100 instead - see
+# _confirm_continue_batch()), this one is throttled by concurrency.
+state.karaoke_semaphore = threading.Semaphore(10)
+
 # --- PLAYER STATE ---
 state.player_proc = None
 state.player_lock = threading.Lock()
@@ -1142,6 +1155,54 @@ def _channel_live_tab_url(channel_url):
 
 def _channel_playlists_tab_url(channel_url):
     return _channel_tab_url(channel_url, 'playlists')
+
+
+# sp= values below are YouTube's own encoded "Sort by: Upload date" search
+# filter, optionally combined with a Type filter - the same mechanism this
+# file already used (for Playlist/Channel type-only filtering) before
+# 2026.10.10 in bg_search_playlists()/bg_search_channels(). Decoded, each is
+# a tiny protobuf: field 1 = sort order (2 = Upload date), field 2 = an
+# optional {type: N} sub-message (1 = Video, 3 = Playlist). If YouTube ever
+# stops honoring one of these, _date_sorted_search_entries() below falls
+# back to the exact query this add-on always used before 2026.10.10, so a
+# search that used to work keeps working - only the newest-first guarantee
+# becomes best-effort instead of enforced.
+_SP_DATE_SORT_ONLY = 'CAI%3D'
+_SP_DATE_SORT_VIDEO = 'CAISAhAB'
+_SP_DATE_SORT_PLAYLIST = 'CAISAhAD'
+
+
+def _date_sorted_search_entries(query, limit, type_sp=None):
+    """Best-effort newest-to-oldest keyword search (2026.10.10).
+
+    Tries YouTube's own "Sort by: Upload date" search filter first; if that
+    yields nothing usable, falls back to the plain ytsearch query this
+    add-on always used before - so this can only add ordering on top of the
+    old behavior, never break a search that used to return results.
+    """
+    want = int(limit) if (limit and isinstance(limit, int) and limit > 0) else 25
+
+    sp = {
+        'video': _SP_DATE_SORT_VIDEO,
+        'playlist': _SP_DATE_SORT_PLAYLIST,
+    }.get(type_sp, _SP_DATE_SORT_ONLY)
+
+    try:
+        opts = {'quiet': True, 'extract_flat': True, 'ignoreerrors': True, 'no_warnings': True, 'playlistend': want}
+        search_url = f'https://www.youtube.com/results?search_query={quote_plus(query)}&sp={sp}'
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(search_url, download=False)
+            entries = [] if info is None else list(info.get('entries', []) or [])
+        if entries:
+            return entries[:want]
+    except Exception:
+        pass
+
+    # Fallback: the original relevance-ordered search, unchanged.
+    opts = {'quiet': True, 'extract_flat': True, 'noplaylist': True}
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(f'ytsearch{want}:{query}', download=False)
+        return [] if info is None else list(info.get('entries', []) or [])
 
 
 def _build_watch_url_from_id(v_id):
@@ -1584,7 +1645,10 @@ default_settings = {
 
 VIDEO_QUALITY_MAP = [480, 720, 1080, None]  # low to high, matches the on-screen order
 AUDIO_QUALITY_MAP = ['128', '192', '320']  # low to high, matches the on-screen order
-SEARCH_LIMIT_CHOICES = [25, 50, 100]
+# 200 and 500 were added in 2026.10.10 to lift the old 100-result ceiling.
+# 25/50/100 keep their exact old meaning, so a value saved by an older
+# version of this add-on still normalizes to the same result as before.
+SEARCH_LIMIT_CHOICES = [25, 50, 100, 200, 500]
 
 
 def normalize_search_limit(val):
@@ -1596,7 +1660,11 @@ def normalize_search_limit(val):
         return 25
     if v <= 50:
         return 50
-    return 100
+    if v <= 100:
+        return 100
+    if v <= 200:
+        return 200
+    return 500
 
 
 def _sanitize_folder_name(name, max_len=80):
@@ -3380,6 +3448,7 @@ def _make_postprocessor_hook(target_url, target_fmt_code):
     def _hook(d):
         status = d.get('status')
         pp = d.get('postprocessor') or ''
+        pending_batch_pause = None
 
         with state.download_lock:
             fmt_map = state.active_downloads.get(target_url)
@@ -3466,10 +3535,105 @@ def _make_postprocessor_hook(target_url, target_fmt_code):
                                 ad['completed_items'] = int(ad.get('completed_items') or 0) + 1
                             except Exception:
                                 ad['completed_items'] = 1
+
+                            # 2026.10.10: pause every 100 completed items on
+                            # a whole-playlist MP3/MP4 download (fmt_code 0
+                            # or 1 - not Karaoke, which is throttled by
+                            # concurrency instead, see
+                            # state.karaoke_semaphore) and ask whether to
+                            # keep going. Only when the total is actually
+                            # known to be bigger than what is done so far -
+                            # an unknown total keeps the old, unbatched
+                            # behavior rather than risk asking right after
+                            # the last item.
+                            completed_now = ad['completed_items']
+                            expected_total = ad.get('expected_items')
+                            if (
+                                target_fmt_code in (0, 1)
+                                and completed_now % 100 == 0
+                                and isinstance(expected_total, int)
+                                and expected_total > completed_now
+                            ):
+                                pending_batch_pause = (target_url, target_fmt_code, ad.get('title'), completed_now)
             except Exception:
                 pass
 
+        # Must run outside the state.download_lock block above - this can
+        # block for a while waiting on the user, and _confirm_continue_batch()
+        # itself needs to re-acquire that same (non-reentrant) lock while it
+        # waits, to notice a cancel/exit requested elsewhere.
+        if pending_batch_pause:
+            keep_going = _confirm_continue_batch(*pending_batch_pause)
+            if not keep_going:
+                # KeyboardInterrupt, not Exception - see the matching
+                # comment earlier in this function for why.
+                raise KeyboardInterrupt('UserCancel')
+
     return _hook
+
+
+def _confirm_continue_batch(url, fmt_code, title, completed):
+    """Pause a whole-playlist MP3/MP4 download after every 100 completed
+    items and ask whether to keep going (2026.10.10), so a very large
+    playlist can no longer silently download hundreds of files in one
+    uninterruptible run.
+
+    Must be called from the download worker thread (never the wx main
+    thread), and only once state.download_lock has already been released,
+    since this polls that same lock itself while it waits.
+
+    Returns True to keep downloading, False to stop - including when the
+    user declines, or the app is canceled/closed (Exit, Alt+F4) while this
+    dialog is still on screen: that is polled for below, not just checked
+    once, so it takes effect immediately instead of leaving this worker
+    thread - and the dialog - stuck waiting for a click that may never come.
+    """
+    box = {'answer': False, 'dlg': None}
+    done = threading.Event()
+
+    def _ask():
+        try:
+            word = _plural(completed, 'item', 'items')
+            msg = _tr(
+                'Downloaded {} {} of "{}" so far. Continue downloading the rest of this playlist?',
+                completed, word, title or '',
+            )
+            dlg = wx.MessageDialog(None, msg, _('Continue download?'), wx.YES_NO | wx.ICON_QUESTION)
+            box['dlg'] = dlg
+            res = dlg.ShowModal()
+            box['answer'] = (res == wx.ID_YES)
+            dlg.Destroy()
+        except Exception:
+            box['answer'] = False
+        finally:
+            done.set()
+
+    try:
+        wx.CallAfter(_ask)
+    except Exception:
+        return False
+
+    while not done.wait(timeout=0.25):
+        with state.download_lock:
+            fmt_map = state.active_downloads.get(url)
+            ad = fmt_map.get(fmt_code) if fmt_map else None
+            canceled = (not ad) or bool(ad.get('cancel'))
+        if canceled:
+            def _force_close():
+                dlg = box.get('dlg')
+                try:
+                    if dlg:
+                        dlg.EndModal(wx.ID_NO)
+                except Exception:
+                    pass
+            try:
+                wx.CallAfter(_force_close)
+            except Exception:
+                pass
+            done.wait(timeout=1.0)
+            return False
+
+    return bool(box['answer'])
 
 
 def _get_single_url_download_counts(url):
@@ -3753,14 +3917,30 @@ class KaraokePostProcessor:
                     if ad:
                         ad['status'] = _tr(msg)
 
-        final_file = ai_karaoke.process_karaoke_download(
-            input_audio_path=filepath,
-            output_mp3_path=target_path,
-            lib_path=self.lib_path,
-            cancel_callback=_is_canceled,
-            status_callback=_update_status,
-            num_threads=6,
-        )
+        # 2026.10.10: cap how many of these run at once (state.karaoke_semaphore).
+        # This is the single call site every karaoke download goes through,
+        # whether it started from one link, a whole playlist, or a
+        # channel's bulk download, so throttling here covers all of them
+        # the same way.
+        if not state.karaoke_semaphore.acquire(blocking=False):
+            _update_status('Waiting  karaoke queue full  please wait')
+            while True:
+                if _is_canceled():
+                    raise KeyboardInterrupt('UserCancel')
+                if state.karaoke_semaphore.acquire(timeout=0.5):
+                    break
+
+        try:
+            final_file = ai_karaoke.process_karaoke_download(
+                input_audio_path=filepath,
+                output_mp3_path=target_path,
+                lib_path=self.lib_path,
+                cancel_callback=_is_canceled,
+                status_callback=_update_status,
+                num_threads=6,
+            )
+        finally:
+            state.karaoke_semaphore.release()
 
         with state.download_lock:
             fmt_map = state.active_downloads.get(self.target_url)
@@ -5232,10 +5412,7 @@ class SearchAndDownloadTab(wx.Panel):
 
     def bg_search(self, query, limit, token=0):
         try:
-            opts = {'quiet': True, 'extract_flat': True, 'noplaylist': True}
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(f'ytsearch{limit}:{query}', download=False)
-                entries = [] if info is None else info.get('entries', [])
+            entries = _date_sorted_search_entries(query, limit, type_sp='video')
             if token != self._search_token:
                 return
             wx.CallAfter(self.show_results, entries, None, 'video', None)
@@ -5246,8 +5423,12 @@ class SearchAndDownloadTab(wx.Panel):
 
     def bg_search_playlists(self, query, limit, token=0):
         try:
-            # YouTube search result filters can change, so we try a couple encodings
-            sp_candidates = ['EgIQAw%253D%253D', 'EgIQAw%3D%3D']
+            # 2026.10.10: try "Upload date sort + Playlist type" first so
+            # playlist search results come back newest-first too. The two
+            # older type-only encodings stay as fallbacks exactly as
+            # before, so a search that used to work still works even if
+            # the new sort-combined value is ever rejected by YouTube.
+            sp_candidates = [_SP_DATE_SORT_PLAYLIST, 'EgIQAw%253D%253D', 'EgIQAw%3D%3D']
             entries = []
 
             opts = {'quiet': True, 'extract_flat': True, 'ignoreerrors': True, 'no_warnings': True}
@@ -5429,10 +5610,7 @@ class SearchAndDownloadTab(wx.Panel):
             want = limit if (limit and isinstance(limit, int) and limit > 0) else 25
             pool_size = max(want * 4, 40)
 
-            search_opts = {'quiet': True, 'extract_flat': True, 'ignoreerrors': True, 'no_warnings': True}
-            with yt_dlp.YoutubeDL(search_opts) as ydl:
-                info = ydl.extract_info(f'ytsearch{pool_size}:{query}', download=False)
-                entries = [] if info is None else list(info.get('entries', []) or [])
+            entries = _date_sorted_search_entries(query, pool_size, type_sp='video')
 
             if token != self._search_token:
                 return
@@ -5555,10 +5733,7 @@ class SearchAndDownloadTab(wx.Panel):
             want = limit if (limit and isinstance(limit, int) and limit > 0) else 25
             pool_size = max(want * 4, 40)
 
-            search_opts = {'quiet': True, 'extract_flat': True, 'ignoreerrors': True, 'no_warnings': True}
-            with yt_dlp.YoutubeDL(search_opts) as ydl:
-                info = ydl.extract_info(f'ytsearch{pool_size}:{query}', download=False)
-                entries = [] if info is None else list(info.get('entries', []) or [])
+            entries = _date_sorted_search_entries(query, pool_size, type_sp='video')
 
             if token != self._search_token:
                 return

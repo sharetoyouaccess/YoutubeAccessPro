@@ -359,7 +359,7 @@ def test_normalize_search_limit_snaps_to_known_choices():
     addon = _load_addon()
     check('values <=25 snap to 25', addon.normalize_search_limit(10) == 25)
     check('values in (25,50] snap to 50', addon.normalize_search_limit(50) == 50)
-    check('values above 50 snap to 100', addon.normalize_search_limit(9999) == 100)
+    check('values in (50,100] snap to 100', addon.normalize_search_limit(75) == 100)
     check('non-numeric input falls back to the default of 25', addon.normalize_search_limit('not a number') == 25)
 
 
@@ -1426,6 +1426,75 @@ def test_karaoke_hybrid_logic():
         check('is_ai_available returns True for UVR lib', ai_karaoke.is_ai_available(repo_lib))
 
 
+
+# ---------------------------------------------------------------------
+# 2026.10.10 round: the search-result ceiling was raised (200/500 added
+# on top of the old 25/50/100, which keep their exact old meaning), a
+# best-effort "Sort by: Upload date" search was added so results tend
+# newest-to-oldest, a whole-playlist MP3/MP4 download now pauses every
+# 100 completed items to ask whether to continue, and karaoke downloads
+# (from any entry point) are capped at 10 running at once. See
+# DEV_NOTES.md round 54 for the manual GUI test matrix this cannot cover
+# (the actual Yes/No dialog click, and Alt+F4 while it is on screen).
+# ---------------------------------------------------------------------
+
+def test_2026_10_10_search_limit_batching_and_karaoke_cap():
+    addon = _load_addon()
+    addon.yt_dlp.reset()
+
+    # Raised ceiling, old tiers unchanged (so a value saved by an older
+    # version of this add-on still normalizes the same way as before).
+    check('100 still snaps to 100 (old ceiling, now mid-range)', addon.normalize_search_limit(100) == 100)
+    check('150 snaps to the new 200 tier', addon.normalize_search_limit(150) == 200)
+    check('9999 snaps to the new 500 ceiling', addon.normalize_search_limit(9999) == 500)
+    check('SEARCH_LIMIT_CHOICES keeps 25/50/100 and adds 200/500', addon.SEARCH_LIMIT_CHOICES == [25, 50, 100, 200, 500])
+
+    # Best-effort newest-to-oldest keyword search: the date-sorted URL is
+    # tried first; if that comes back empty, the exact pre-2026.10.10
+    # query is used, so an existing search can never regress to "no
+    # results" just because YouTube stops honoring the sort filter.
+    sorted_url = f'https://www.youtube.com/results?search_query=test&sp={addon._SP_DATE_SORT_VIDEO}'
+    addon.yt_dlp.set_fake_playlist(sorted_url, [{'title': 'newest first', 'id': 'n1', 'url': 'https://youtu.be/n1'}])
+    entries = addon._date_sorted_search_entries('test', 25, type_sp='video')
+    check('date-sorted search returns the sp-filtered result when available', bool(entries) and entries[0]['title'] == 'newest first')
+
+    addon.yt_dlp.reset()
+    fallback_url = 'ytsearch10:fallback query'
+    addon.yt_dlp.set_fake_playlist(fallback_url, [{'title': 'old-style result', 'id': 'f1', 'url': 'https://youtu.be/f1'}])
+    entries2 = addon._date_sorted_search_entries('fallback query', 10, type_sp='video')
+    check('falls back to the old ytsearch query when the date-sorted fetch returns nothing', bool(entries2) and entries2[0]['title'] == 'old-style result')
+    addon.yt_dlp.reset()
+
+    # Karaoke concurrency cap: exactly 10 slots, shared by every entry point.
+    check('karaoke_semaphore starts with exactly 10 slots', addon.state.karaoke_semaphore._value == 10)
+    acquired = [addon.state.karaoke_semaphore.acquire(blocking=False) for _ in range(10)]
+    check('all 10 karaoke slots can be acquired', all(acquired))
+    check('an 11th concurrent karaoke job must wait instead of starting', addon.state.karaoke_semaphore.acquire(blocking=False) is False)
+    for _ in range(10):
+        addon.state.karaoke_semaphore.release()
+    check('releasing restores all 10 slots', addon.state.karaoke_semaphore._value == 10)
+
+    # 100-link batch pause: smoke-tests that _confirm_continue_batch() always
+    # runs to completion (never hangs the download thread) and returns a
+    # plain bool, using the wx mock's synchronous CallAfter. The actual
+    # Yes/No click, and canceling while the dialog is open, need a real GUI
+    # and are exercised manually - not something this mock can stand in for.
+    with addon.state.download_lock:
+        addon.state.active_downloads['http://batch_test'] = {0: {'cancel': False, 'fmt': 0}}
+    result_holder = {}
+
+    def _run():
+        result_holder['value'] = addon._confirm_continue_batch('http://batch_test', 0, 'Test Playlist', 100)
+
+    t = threading.Thread(target=_run)
+    t.start()
+    t.join(timeout=5)
+    check('_confirm_continue_batch returns promptly instead of hanging the worker thread', not t.is_alive())
+    check('_confirm_continue_batch returns a plain bool', isinstance(result_holder.get('value'), bool))
+    with addon.state.download_lock:
+        addon.state.active_downloads.clear()
+
+
 def run_all():
     tests = [
         test_normalize_playlist_url,
@@ -1451,6 +1520,7 @@ def run_all():
         test_play_last_request_replays_resolved_playlist_by_re_resolving,
         test_persistent_data_dir_survives_reinstall_and_migrates_legacy_files,
         test_karaoke_hybrid_logic,
+        test_2026_10_10_search_limit_batching_and_karaoke_cap,
     ]
     for t in tests:
         print(f'--- {t.__name__} ---')

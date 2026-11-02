@@ -67,7 +67,7 @@
 <!-- ======================== ภาษาไทย ======================== -->
 
 <h1 id="th-top">คู่มือการใช้งาน YouTube Access Pro สำหรับ NVDA</h1>
-<p class="meta">เวอร์ชัน 2026.09.18 &nbsp;·&nbsp; ผู้พัฒนา: Peem Narkkhwan</p>
+<p class="meta">เวอร์ชัน 2026.11.02 &nbsp;·&nbsp; ผู้พัฒนา: Peem Narkkhwan</p>
 
 <p class="intro">YouTube Access Pro เป็นโปรแกรมเสริมสำหรับ NVDA ที่ให้ผู้ใช้สามารถค้นหา เล่น และดาวน์โหลดเนื้อหาจาก YouTube ได้อย่างเต็มรูปแบบ ควบคุมการทำงานทั้งหมดด้วยแป้นพิมพ์โดยไม่ต้องพึ่งเมาส์ พร้อมรองรับการอ่านสถานะโดย NVDA ตลอดการใช้งาน</p>
 
@@ -88,7 +88,7 @@
 
 <h2 id="th-1">1. ความต้องการของระบบ</h2>
 <ul>
-  <li>NVDA เวอร์ชัน 2025.3 ขึ้นไป</li>
+  <li>NVDA เวอร์ชัน 2026.1 ขึ้นไป (ทดสอบแล้วกับ NVDA 2026.3)</li>
   <li>ไฟล์ mpv และ yt-dlp ที่แนบมากับโปรแกรมเสริมนี้ (ติดตั้งมาให้พร้อมใช้งานแล้ว ไม่ต้องดาวน์โหลดเพิ่ม)</li>
   <li>การเชื่อมต่ออินเทอร์เน็ต</li>
 </ul>
@@ -167,6 +167,7 @@
 </table>
 <div class="note">คีย์ <kbd>F9</kbd>/<kbd>F10</kbd> ใช้นำทางระหว่างรายการในผลการค้นหาหรือเพลย์ลิสต์ที่กำลังเล่นอยู่ และจะอ่านชื่อของรายการที่เริ่มเล่นให้ฟังด้วย</div>
 <div class="note">รายการนี้มีเมนูเพิ่มเติมที่รวมคำสั่งทั้งหมดข้างต้นไว้ในที่เดียว เปิดได้ด้วยปุ่ม <kbd>Menu</kbd> บนคีย์บอร์ด, <kbd>Shift+F10</kbd>, หรือการคลิกขวา</div>
+<div class="note">หมายเหตุ (อัปเดต 2026.10.10): ผลการค้นหาและรายการต่าง ๆ ในช่องที่ติดตามจะเรียงจากใหม่ไปเก่าเสมอ และสามารถตั้งจำนวนผลการค้นหาสูงสุดได้ถึง 500 รายการในแท็บ Settings การดาวน์โหลดเป็น MP3 หรือ MP4 จากเพลย์ลิสต์ขนาดใหญ่ (มากกว่า 100 ลิงก์) จะหยุดถามทุก 100 ลิงก์ว่าต้องการดาวน์โหลดต่อหรือไม่ เพื่อป้องกันการดาวน์โหลดมากเกินความจำเป็น ส่วนการดาวน์โหลดเป็นคาราโอเกะจะประมวลผลได้พร้อมกันไม่เกิน 10 รายการในแต่ละครั้ง เนื่องจากใช้ทรัพยากรเครื่องมากกว่าการดาวน์โหลดแบบทั่วไป</div>
 
 <h2 id="th-5">5. แท็บ Playlists</h2>
 <p>ใช้จัดการเพลย์ลิสต์ส่วนตัว โดยแผงด้านซ้ายแสดงรายชื่อเพลย์ลิสต์ และแผงด้านขวาแสดงวิดีโอภายในเพลย์ลิสต์ที่เลือก</p>
@@ -294,7 +295,7 @@
   <tr><td>Download folder</td><td>โฟลเดอร์สำหรับบันทึกไฟล์ที่ดาวน์โหลด</td></tr>
   <tr><td>Video resolution</td><td>ความละเอียดวิดีโอสำหรับการดาวน์โหลด MP4</td></tr>
   <tr><td>Audio quality bitrate</td><td>คุณภาพเสียงสำหรับการดาวน์โหลด MP3</td></tr>
-  <tr><td>Search result limit</td><td>จำนวนผลการค้นหาสูงสุดที่แสดง</td></tr>
+  <tr><td>Search result limit</td><td>จำนวนผลการค้นหาสูงสุดที่แสดง (สูงสุด 500 รายการ)</td></tr>
   <tr><td>Announce player hotkeys</td><td>กำหนดให้ NVDA อ่านสถานะเมื่อกดคีย์ลัดควบคุมการเล่น รวมถึงการกรอเดินหน้า/ถอยหลัง (ลูกศรซ้าย/ขวา, <kbd>Shift+F9</kbd>/<kbd>F10</kbd>) และการปรับเสียง (<kbd>Home</kbd>/<kbd>End</kbd>, <kbd>F11</kbd>/<kbd>F12</kbd>) ปิดตัวเลือกนี้เพื่อให้คีย์เหล่านี้ทำงานแบบเงียบ ส่วนคีย์ตัวจับเวลาปิด (<kbd>F6</kbd>/<kbd>Shift+F6</kbd>/<kbd>Ctrl+F6</kbd>) จะอ่านผลลัพธ์เสมอไม่ว่าจะตั้งค่านี้ไว้อย่างไร เนื่องจากเป็นวิธีเดียวที่จะทราบเวลาที่ตั้งไว้</td></tr>
   <tr><td>Enable global player hotkeys outside this window</td><td>เปิดใช้คีย์ลัดกลุ่ม <kbd>F6</kbd>–<kbd>F12</kbd> ทั่วทั้งระบบ โดย <kbd>F7</kbd>–<kbd>F12</kbd> ต้องมีเสียงกำลังเล่นอยู่ ส่วนกลุ่มตัวจับเวลาปิด (<kbd>F6</kbd>/<kbd>Shift+F6</kbd>/<kbd>Ctrl+F6</kbd>) ใช้ได้ไม่ว่าจะกำลังเล่นอยู่หรือไม่</td></tr>
   <tr><td>Automatically play the next item when the current one ends</td><td>ตัวเลือกเดียวนี้ควบคุมทุกส่วนของโปรแกรมแบบเดียวกันหมด (ปิดไว้เป็นค่าเริ่มต้น) — <strong>เปิดไว้</strong>: ทุกอย่างเล่นต่อเนื่องไปยังรายการถัดไปเองเมื่อรายการปัจจุบันจบ ไม่ว่าจะเป็นผลการค้นหา รายการของช่องที่ติดตาม หรือเพลย์ลิสต์ทุกประเภท <strong>ปิดไว้</strong>: จะไม่มีการเล่นต่อเนื่องอัตโนมัติเลย แม้แต่เพลย์ลิสต์จริง จะเล่นเฉพาะรายการที่เลือกไว้เท่านั้นแล้วหยุด การเลื่อนไปเองด้วย <kbd>F9</kbd>/<kbd>F10</kbd> ยังใช้งานได้ตามปกติไม่ว่าจะตั้งค่านี้ไว้อย่างไร</td></tr>
@@ -323,7 +324,7 @@
 <!-- ======================== ENGLISH ======================== -->
 
 <h1 id="en-top">User Guide — YouTube Access Pro Add-on for NVDA</h1>
-<p class="meta">Version 2026.09.18 &nbsp;·&nbsp; Author: Peem Narkkhwan</p>
+<p class="meta">Version 2026.11.02 &nbsp;·&nbsp; Author: Peem Narkkhwan</p>
 
 <p class="intro">YouTube Access Pro is an NVDA add-on that gives users full access to YouTube: searching, playing, and downloading content entirely from the keyboard, with complete NVDA speech feedback throughout.</p>
 
@@ -344,7 +345,7 @@
 
 <h2 id="en-1">1. Requirements</h2>
 <ul>
-  <li>NVDA 2025.3 or later</li>
+  <li>NVDA 2026.1 or later (tested with NVDA 2026.3)</li>
   <li>The mpv and yt-dlp files bundled with this add-on (already included; no separate download needed)</li>
   <li>An active internet connection</li>
 </ul>
@@ -423,6 +424,7 @@
 </table>
 <div class="note"><kbd>F9</kbd>/<kbd>F10</kbd> navigate between items in the current search results or playlist, and announce the title of whatever starts playing.</div>
 <div class="note">This list also has a context menu containing all of the commands above. Open it with the <kbd>Menu</kbd> key, <kbd>Shift+F10</kbd>, or a right-click.</div>
+<div class="note">Note (2026.10.10 update): search results and items inside a followed channel's sections are always ordered newest to oldest, and the maximum number of search results can now be set up to 500 in the Settings tab. Downloading MP3 or MP4 from a large playlist (more than 100 links) pauses every 100 links to ask whether to continue, to avoid downloading more than necessary. Karaoke downloads are capped at 10 running at the same time, since they use significantly more system resources than a regular download.</div>
 
 <h2 id="en-5">5. Playlists Tab</h2>
 <p>Manage local playlists. The left pane lists playlists; the right pane lists the videos in the selected playlist.</p>
@@ -550,7 +552,7 @@
   <tr><td>Download folder</td><td>The folder where downloaded files are saved</td></tr>
   <tr><td>Video resolution</td><td>Resolution used for MP4 downloads</td></tr>
   <tr><td>Audio quality bitrate</td><td>Bitrate used for MP3 downloads</td></tr>
-  <tr><td>Search result limit</td><td>Maximum number of search results shown</td></tr>
+  <tr><td>Search result limit</td><td>Maximum number of search results shown (up to 500)</td></tr>
   <tr><td>Announce player hotkeys</td><td>Makes NVDA speak feedback for player keys, including seek (Left/Right, <kbd>Shift+F9</kbd>/<kbd>F10</kbd>) and volume (<kbd>Home</kbd>/<kbd>End</kbd>, <kbd>F11</kbd>/<kbd>F12</kbd>). Turn this off for silent operation of those keys. The sleep timer keys (<kbd>F6</kbd>/<kbd>Shift+F6</kbd>/<kbd>Ctrl+F6</kbd>) always announce their result regardless of this setting, since that is the only way to know what value was just set.</td></tr>
   <tr><td>Enable global player hotkeys outside this window</td><td>Enables the <kbd>F6</kbd>–<kbd>F12</kbd> shortcuts system-wide. <kbd>F7</kbd>–<kbd>F12</kbd> require audio to be actively playing; the sleep timer group (<kbd>F6</kbd>/<kbd>Shift+F6</kbd>/<kbd>Ctrl+F6</kbd>) works either way.</td></tr>
   <tr><td>Automatically play the next item when the current one ends</td><td>This one setting governs every part of the add-on the same way (off by default). <strong>Turned on</strong>: everything continues on its own to the next item when the current one ends - search results, a followed channel's lists, and every kind of playlist alike. <strong>Turned off</strong>: nothing continues automatically, including a real playlist - only the item you selected plays, then stops. Manually moving with <kbd>F9</kbd>/<kbd>F10</kbd> always works either way.</td></tr>
@@ -574,7 +576,7 @@
   <tr><td>Worried that playlists, subscriptions, or settings will be lost when updating the add-on</td><td>No need to worry — as of this version, this data is stored outside the add-on's own folder (inside NVDA's own configuration folder), so updating or reinstalling no longer erases it</td></tr>
 </table>
 
-<p class="footer-note">YouTube Access Pro v2026.09.18</p>
+<p class="footer-note">YouTube Access Pro v2026.11.02</p>
 
 </body>
 </html>
